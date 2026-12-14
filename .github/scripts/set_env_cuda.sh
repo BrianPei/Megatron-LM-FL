@@ -86,7 +86,15 @@ setup_unit_environment() {
   python3 -m pip install torch boto3 "${test_dependencies[@]}" --no-cache-dir
 
   install_nvrx
-  python3 -m pip install protobuf==6.33.1
+  # The TE-FL image constrains protobuf. Check its version without replacing it.
+  python3 - <<'PY'
+from importlib.metadata import version
+from packaging.version import Version
+
+installed = version("protobuf")
+if Version(installed) < Version("6.33.1"):
+    raise SystemExit(f"CUDA CI requires protobuf >= 6.33.1, found {installed}")
+PY
   python3 -m pip install \
     git+https://github.com/NVIDIA-NeMo/Emerging-Optimizers.git@v0.2.0 \
     --no-cache-dir
@@ -112,6 +120,13 @@ case "$CI_TEST_SUITE" in
     ;;
   functional)
     ci_setup_functional_environment
+    # The TE-FL runtime ships a real uv, so the unforced shim install inside
+    # ci_setup_functional_environment is skipped; `uv run --no-sync` would then
+    # create an empty project .venv next to the checkout's pyproject.toml
+    # (ignoring VIRTUAL_ENV) and the functional tooling would lose the
+    # runtime's torch. Force the CI compatibility shim, which delegates
+    # uv run to the runtime python.
+    ci_install_uv_compatibility_shim true
     install_nvrx
     validate_cuda_capacity
     ;;

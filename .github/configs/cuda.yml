@@ -6,8 +6,8 @@ hardware_name: cuda
 display_name: 'CUDA Tests'
 setup_script: .github/scripts/set_env_cuda.sh
 
-# CI image for online env
-ci_image: harbor.baai.ac.cn/flagscale/megatron-lm-fl:manual-20260828-cuda-dev
+# TE-FL based Megatron CI image for A100.
+ci_image: harbor.baai.ac.cn/flagos-dev/megatron-lm-fl:v0.18.2-cuda-dev-202612091724@sha256:417e4ac62379f3cf705a128c6d976ad125baea21e8b429874ef8cd24523d6e3e
 
 # Runner labels for A100 node
 runner_labels:
@@ -672,9 +672,9 @@ test_matrix:
       # Sporadic CUDA async allocation failure leaves NCCL ranks on different collective sequences.
       - tests/unit_tests/distributed/megatron_fsdp/test_mfsdp_fully_shard.py::TestMegatronFsdpFullyShard::test_fully_shard_custom_dtype
       - tests/unit_tests/distributed/megatron_fsdp/test_mfsdp_fully_shard.py::TestMegatronFsdpFullyShard::test_fully_shard_te_quantized
-      # The A100 CI image (PyTorch 2.7.0a0 nv25.3) repeatedly leaves ranks on
-      # different NCCL collective sequences; the same case passes on 8xH100
-      # with PyTorch 2.7.1. Re-enable after upgrading the CUDA CI image.
+      # PyTorch 2.7.0a0 left A100 ranks on different NCCL collective sequences.
+      # The H100 run on 2.7.1 passed. Verify collective ordering across eight
+      # A100 ranks on PyTorch 2.13 before restoring this case.
       - tests/unit_tests/distributed/megatron_fsdp/test_mfsdp_fully_shard.py::TestMegatronFsdpFullyShard::test_fully_shard
       - tests/unit_tests/distributed/megatron_fsdp/test_mcore_fully_sharded_data_parallel.py
       - tests/unit_tests/distributed/test_grad_sync_with_expert_parallel.py
@@ -693,7 +693,9 @@ test_matrix:
       # Models
       # Dynamic inference FP8 selects Flash Attention with an unsupported test head size.
       - tests/unit_tests/models/test_gpt_model.py::TestGPTWithDynamicInference::test_dynamic_inference_padding_with_fp8
-      # FL does not modify upstream Mamba logic, and mamba-ssm is not installed in the CUDA CI image.
+      # The CUDA 13 image now includes mamba-ssm and causal-conv1d.
+      # The previous runs excluded these files. Check hybrid model collection
+      # and MoE allocation on A100 before restoring them.
       - tests/unit_tests/models/test_hybrid_model.py
       - tests/unit_tests/models/test_hybrid_moe_model.py
       - tests/unit_tests/models/test_mamba_moe_model.py ## sporadic cuda malloc error on CI machines, tests passed locally
@@ -743,10 +745,12 @@ test_matrix:
       - tests/unit_tests/transformer/moe/test_shared_experts.py
 
       # Top-level unit tests
-      # FL does not modify upstream FP8 block-scaling logic; the CUDA CI image is below CUDA 12.9.
+      # CUDA 13 clears the previous CUDA 12.9 version requirement.
+      # Verify FP8 block scaling on SM80 before restoring this file.
       - tests/unit_tests/test_fp8_param.py
       - tests/unit_tests/test_inference.py
-      # PyTorch 2.7/NCCL allocator teardown leaves the CUDA context invalid on the local CI stack.
+      # PyTorch 2.7 left the context invalid after NCCL allocator teardown.
+      # Check teardown and the next CUDA allocation on PyTorch 2.13.
       - tests/unit_tests/test_nccl_allocator.py
       # test_straggler_detector causes a SIGSEGV (Signal 11) crash during pytest session teardown on A100.
       # Root cause: UCX (HPC-X libucs.so) crashes in torch.distributed.barrier() called from the
@@ -773,8 +777,8 @@ test_matrix:
       # (cuBLAS handle allocation fails, ~40 GB per rank) and pytest then stalls rendering the
       # failure, which would block the whole group without an NCCL timeout. Root cause open.
       - tests/unit_tests/flagcicd_cov/transformer_core/test_transformer_layer_cov.py::test_selective_recompute_layernorm_and_mlp_preserves_values_and_grads
-      # paged_stash.allocate_stash_buffers references torch.float8_e8m0fnu, which the A100 image's
-      # PyTorch 2.7.0a0 (nv25.03) does not provide; re-enable once the image ships a torch with it.
+      # PyTorch 2.7 lacked torch.float8_e8m0fnu. PyTorch 2.13 provides it.
+      # Verify stash allocation and reload on A100 before restoring these cases.
       - tests/unit_tests/flagcicd_cov/moe_paged_stash/test_paged_stash_hooks_cov.py::test_on_get_returns_the_reload_view_without_padding_once_captured
       - tests/unit_tests/flagcicd_cov/moe_paged_stash/test_paged_stash_hooks_cov.py::test_on_get_raises_when_a_stashed_tensor_was_never_reloaded
       - tests/unit_tests/flagcicd_cov/moe_paged_stash/test_paged_stash_manager_cov.py::test_stash_moves_pending_paged_tensors_into_the_reload_queue
