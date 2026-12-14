@@ -25,7 +25,7 @@ options=()
 
 usage() {
     cat <<'EOF'
-Usage: bash docker/build.sh [--platform cuda] [--target base|dev|test]
+Usage: bash docker/build.sh [--platform cuda|ascend] [--target base|dev|test]
        [--image-name NAME] [--image-tag TAG] [--no-cache]
 
 Defaults to the CUDA dev image with a timestamped tag.
@@ -33,6 +33,7 @@ Each Dockerfile supplies its own base image, wheel URLs and package index.
 Optional environment overrides:
   BUILD_BASE_IMAGE, MEGATRON_WHEEL_URL, PIP_INDEX_URL
   CUDA: GIT_PROXY (Git only), FLASH_ATTN_VERSION
+  Ascend: NPU_WHEEL_URL, TE_WHEEL_URL, PIP_EXTRA_INDEX_URL
 EOF
 }
 
@@ -67,6 +68,12 @@ args=(BUILD_BASE_IMAGE MEGATRON_WHEEL_URL PIP_INDEX_URL)
 tag_stage="$target"
 case "$platform" in
     cuda) args+=(GIT_PROXY FLASH_ATTN_VERSION) ;;
+    ascend)
+        args+=(NPU_WHEEL_URL TE_WHEEL_URL PIP_EXTRA_INDEX_URL)
+        if [[ "$target" == dev ]]; then
+            tag_stage=ci
+        fi
+        ;;
     *) fail "Unsupported platform: $platform" ;;
 esac
 for name in "${args[@]}"; do
